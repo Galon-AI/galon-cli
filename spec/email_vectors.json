@@ -1,0 +1,17 @@
+{
+  "_comment": "Paramètres d'envoi pratiques (from, to, replyTo…) -> corps envoyé à POST /emails. Le contrat servi au 27/10 (68893b6f9) nomme from_email/to_email ; les lots A (to en liste, cc, bcc, attachments, headers, scheduled_at) ne sont pas figés : ces champs passent tels quels. Rejoué par les tests Node et Python.",
+  "cases": [
+    {"name": "minimal", "input": {"from": "hello@acme.test", "to": "ana@client.test", "subject": "Bonjour", "html": "<p>Hi</p>"},
+     "wire": {"from_email": "hello@acme.test", "to_email": "ana@client.test", "subject": "Bonjour", "html": "<p>Hi</p>"}},
+    {"name": "to_list_of_one", "input": {"from": "hello@acme.test", "to": ["ana@client.test"], "subject": "S", "text": "T"},
+     "wire": {"from_email": "hello@acme.test", "to_email": "ana@client.test", "subject": "S", "text": "T"}},
+    {"name": "many_recipients_cc_bcc_beta", "input": {"from": "hello@acme.test", "to": ["a@client.test", "b@client.test"], "cc": ["c@client.test"], "bcc": "d@client.test", "subject": "S", "text": "T"},
+     "wire": {"from_email": "hello@acme.test", "to": ["a@client.test", "b@client.test"], "cc": ["c@client.test"], "bcc": "d@client.test", "subject": "S", "text": "T"}},
+    {"name": "tags_list_and_reply_to_list_of_one", "input": {"from": "hello@acme.test", "to": "a@client.test", "subject": "S", "text": "T", "reply_to": ["support@acme.test"], "tags": [{"name": "category", "value": "welcome"}, {"name": "plan", "value": "free"}]},
+     "wire": {"from_email": "hello@acme.test", "to_email": "a@client.test", "subject": "S", "text": "T", "reply_to": "support@acme.test", "tags": {"category": "welcome", "plan": "free"}}},
+    {"name": "native_wire_names_untouched", "input": {"from_email": "hello@acme.test", "to_email": "a@client.test", "subject": "S", "text": "T", "tags": {"k": "v"}},
+     "wire": {"from_email": "hello@acme.test", "to_email": "a@client.test", "subject": "S", "text": "T", "tags": {"k": "v"}}},
+    {"name": "unknown_and_beta_fields_pass_through", "input": {"from": "hello@acme.test", "to": "a@client.test", "subject": "S", "html": "<b>x</b>", "headers": {"X-Entity-Ref-ID": "42"}, "scheduled_at": "2026-11-01T09:00:00Z", "attachments": [{"filename": "a.txt", "content": "aGk="}], "nothing": null},
+     "wire": {"from_email": "hello@acme.test", "to_email": "a@client.test", "subject": "S", "html": "<b>x</b>", "headers": {"X-Entity-Ref-ID": "42"}, "scheduled_at": "2026-11-01T09:00:00Z", "attachments": [{"filename": "a.txt", "content": "aGk="}]}}
+  ]
+}

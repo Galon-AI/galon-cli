@@ -1,0 +1,919 @@
+{
+  "_comment": "GÉNÉRÉ par sdks/generate.py depuis contrats/openapi.galon.v1.json#x-galon-sdk-routes ; ne pas éditer.",
+  "openapi_routes_sha256": "941f94d354005b79015640310601edcad337fe0ddf0a0681f4b7e9c2472c42b0",
+  "base_url": "https://api.galon.ai/v1",
+  "routes": [
+    {
+      "resource": "emails",
+      "method": "send",
+      "http": "POST",
+      "path": "/emails",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "emails",
+      "method": "get",
+      "http": "GET",
+      "path": "/emails/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "emails",
+      "method": "list",
+      "http": "GET",
+      "path": "/emails",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "emails",
+      "method": "metrics",
+      "http": "GET",
+      "path": "/emails/metrics",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "emails",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/emails/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "emails",
+      "method": "cancel",
+      "http": "POST",
+      "path": "/emails/{id}/cancel",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "batch",
+      "method": "send",
+      "http": "POST",
+      "path": "/emails/batch",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "jobs",
+      "method": "create",
+      "http": "POST",
+      "path": "/jobs",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "jobs",
+      "method": "get",
+      "http": "GET",
+      "path": "/jobs/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "jobs",
+      "method": "cancel",
+      "http": "POST",
+      "path": "/jobs/{id}/cancel",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "domainActions",
+      "method": "create",
+      "http": "POST",
+      "path": "/domain-actions",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "tools",
+      "method": "get",
+      "http": "GET",
+      "path": "/tools",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "costs",
+      "method": "get",
+      "http": "GET",
+      "path": "/costs",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "metering",
+      "method": "get",
+      "http": "GET",
+      "path": "/metering",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "limits",
+      "method": "get",
+      "http": "GET",
+      "path": "/limits",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "estimates",
+      "method": "create",
+      "http": "POST",
+      "path": "/estimates",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "preparations",
+      "method": "create",
+      "http": "POST",
+      "path": "/preparations",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "preparations",
+      "method": "get",
+      "http": "GET",
+      "path": "/preparations/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "builds",
+      "method": "create",
+      "http": "POST",
+      "path": "/builds",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "builds",
+      "method": "get",
+      "http": "GET",
+      "path": "/builds/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "builds",
+      "method": "cancel",
+      "http": "POST",
+      "path": "/builds/{id}/cancel",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "artifacts",
+      "method": "list",
+      "http": "GET",
+      "path": "/builds/{id}/artifacts",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "create",
+      "http": "POST",
+      "path": "/domains",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "list",
+      "http": "GET",
+      "path": "/domains",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "get",
+      "http": "GET",
+      "path": "/domains/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "verify",
+      "http": "POST",
+      "path": "/domains/{id}/verify",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/domains/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "domains",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/domains/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "apiKeys",
+      "method": "create",
+      "http": "POST",
+      "path": "/projects/{project_id}/keys",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "apiKeys",
+      "method": "list",
+      "http": "GET",
+      "path": "/projects/{project_id}/keys",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "apiKeys",
+      "method": "remove",
+      "http": "POST",
+      "path": "/projects/{project_id}/keys/{id}/revoke",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "create",
+      "http": "POST",
+      "path": "/projects/{project_id}/webhooks",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "list",
+      "http": "GET",
+      "path": "/projects/{project_id}/webhooks",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "remove",
+      "http": "POST",
+      "path": "/projects/{project_id}/webhooks/{id}/disable",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "deliveries",
+      "http": "GET",
+      "path": "/projects/{project_id}/webhook-deliveries",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "replay",
+      "http": "POST",
+      "path": "/projects/{project_id}/webhook-deliveries/{id}/replay",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/projects/{project_id}/webhooks/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "webhooks",
+      "method": "rotateSecret",
+      "http": "POST",
+      "path": "/projects/{project_id}/webhooks/{id}/rotate-secret",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "contacts",
+      "method": "create",
+      "http": "POST",
+      "path": "/contacts",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "contacts",
+      "method": "list",
+      "http": "GET",
+      "path": "/contacts",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "contacts",
+      "method": "get",
+      "http": "GET",
+      "path": "/contacts/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "contacts",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/contacts/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "contacts",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/contacts/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "segments",
+      "method": "create",
+      "http": "POST",
+      "path": "/segments",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "segments",
+      "method": "list",
+      "http": "GET",
+      "path": "/segments",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "segments",
+      "method": "get",
+      "http": "GET",
+      "path": "/segments/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "segments",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/segments/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "topics",
+      "method": "create",
+      "http": "POST",
+      "path": "/topics",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "topics",
+      "method": "list",
+      "http": "GET",
+      "path": "/topics",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "topics",
+      "method": "get",
+      "http": "GET",
+      "path": "/topics/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "topics",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/topics/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "topics",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/topics/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "create",
+      "http": "POST",
+      "path": "/templates",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "list",
+      "http": "GET",
+      "path": "/templates",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "get",
+      "http": "GET",
+      "path": "/templates/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/templates/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "publish",
+      "http": "POST",
+      "path": "/templates/{id}/publish",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "duplicate",
+      "http": "POST",
+      "path": "/templates/{id}/duplicate",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "templates",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/templates/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "suppressions",
+      "method": "create",
+      "http": "POST",
+      "path": "/suppressions",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "suppressions",
+      "method": "list",
+      "http": "GET",
+      "path": "/suppressions",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "suppressions",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/suppressions/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivedEmails",
+      "method": "list",
+      "http": "GET",
+      "path": "/received-emails",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivedEmails",
+      "method": "get",
+      "http": "GET",
+      "path": "/received-emails/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivedEmails",
+      "method": "attachments",
+      "http": "GET",
+      "path": "/received-emails/{id}/attachments",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivedEmails",
+      "method": "forward",
+      "http": "POST",
+      "path": "/received-emails/{id}/forward",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "create",
+      "http": "POST",
+      "path": "/receiving-domains",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "list",
+      "http": "GET",
+      "path": "/receiving-domains",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "get",
+      "http": "GET",
+      "path": "/receiving-domains/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "update",
+      "http": "PATCH",
+      "path": "/receiving-domains/{id}",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/receiving-domains/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "rules",
+      "http": "GET",
+      "path": "/receiving-domains/{id}/rules",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "receivingDomains",
+      "method": "createRule",
+      "http": "POST",
+      "path": "/receiving-domains/{id}/rules",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "ai",
+      "method": "chat",
+      "http": "POST",
+      "path": "/ai/chat/completions",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "ai",
+      "method": "models",
+      "http": "GET",
+      "path": "/ai/models",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "ai",
+      "method": "embeddings",
+      "http": "POST",
+      "path": "/ai/embeddings",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "create",
+      "http": "POST",
+      "path": "/storage/buckets",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "list",
+      "http": "GET",
+      "path": "/storage/buckets",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "get",
+      "http": "GET",
+      "path": "/storage/buckets/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "objects",
+      "http": "GET",
+      "path": "/storage/buckets/{id}/objects",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "upload",
+      "http": "POST",
+      "path": "/storage/buckets/{id}/uploads",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "access",
+      "http": "GET",
+      "path": "/storage/buckets/{id}/access",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "buckets",
+      "method": "setAccess",
+      "http": "PUT",
+      "path": "/storage/buckets/{id}/access",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "uploads",
+      "method": "commit",
+      "http": "POST",
+      "path": "/storage/uploads/{id}/commit",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "objects",
+      "method": "get",
+      "http": "GET",
+      "path": "/storage/objects/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "objects",
+      "method": "remove",
+      "http": "DELETE",
+      "path": "/storage/objects/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "objects",
+      "method": "versions",
+      "http": "GET",
+      "path": "/storage/objects/{id}/versions",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "objects",
+      "method": "restore",
+      "http": "POST",
+      "path": "/storage/objects/{id}/restore",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "objects",
+      "method": "link",
+      "http": "POST",
+      "path": "/storage/objects/{id}/links",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "storage",
+      "method": "usage",
+      "http": "GET",
+      "path": "/storage/usage",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "storage",
+      "method": "usageHistory",
+      "http": "GET",
+      "path": "/storage/usage/history",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "storage",
+      "method": "tier",
+      "http": "GET",
+      "path": "/storage/tier",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "storage",
+      "method": "changeTier",
+      "http": "PUT",
+      "path": "/storage/tier",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "deployments",
+      "method": "create",
+      "http": "POST",
+      "path": "/deploy/journeys",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "deployments",
+      "method": "list",
+      "http": "GET",
+      "path": "/deploy/journeys",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "deployments",
+      "method": "get",
+      "http": "GET",
+      "path": "/deploy/journeys/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "deployments",
+      "method": "resume",
+      "http": "POST",
+      "path": "/deploy/journeys/{id}/resume",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "deployments",
+      "method": "buildLogs",
+      "http": "GET",
+      "path": "/deploy/journeys/{id}/build-logs",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "deploy",
+      "method": "runtimeLogs",
+      "http": "GET",
+      "path": "/deploy/runtime/{id}/logs",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "deploy",
+      "method": "env",
+      "http": "GET",
+      "path": "/deploy/env",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "plans",
+      "http": "GET",
+      "path": "/deploy/production/plans",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "status",
+      "http": "GET",
+      "path": "/deploy/production/status",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "choosePlan",
+      "http": "POST",
+      "path": "/deploy/production/plan",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "addDomain",
+      "http": "POST",
+      "path": "/deploy/production/domains",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "verifyDomain",
+      "http": "POST",
+      "path": "/deploy/production/domains/{id}/verify",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "removeDomain",
+      "http": "DELETE",
+      "path": "/deploy/production/domains/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "promote",
+      "http": "POST",
+      "path": "/deploy/production/promote",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "production",
+      "method": "rollback",
+      "http": "POST",
+      "path": "/deploy/production/rollback",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "scrape",
+      "http": "POST",
+      "path": "/search/v2/scrape",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "map",
+      "http": "POST",
+      "path": "/search/v2/map",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "startCrawl",
+      "http": "POST",
+      "path": "/search/v2/crawl",
+      "body": true,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "getCrawl",
+      "http": "GET",
+      "path": "/search/v2/crawl/{id}",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "getCrawlErrors",
+      "http": "GET",
+      "path": "/search/v2/crawl/{id}/errors",
+      "body": false,
+      "beta": null
+    },
+    {
+      "resource": "search",
+      "method": "cancelCrawl",
+      "http": "DELETE",
+      "path": "/search/v2/crawl/{id}",
+      "body": false,
+      "beta": null
+    }
+  ]
+}

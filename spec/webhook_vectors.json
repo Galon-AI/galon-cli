@@ -1,0 +1,73 @@
+{
+  "_comment": "Vecteurs de signature produits par produit_aria/aria/galon_webhooks.signer (secret de test, jamais servi). Rejoués par les tests de chaque SDK et recontrôlés par runtime/banc_galon_sdks.py.",
+  "header_signature": "Galon-Signature",
+  "header_event_id": "Galon-Event-Id",
+  "tolerance_seconds": 300,
+  "secret": "whsec_dGVzdC1zZWNyZXQtbm90LXJlYWwtMDEyMzQ1Njc4OWFi",
+  "cases": [
+    {
+      "name": "valid",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059210,
+      "header": "t=1793059200,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": true
+    },
+    {
+      "name": "valid_at_tolerance_edge",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059500,
+      "header": "t=1793059200,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": true
+    },
+    {
+      "name": "expired",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059501,
+      "header": "t=1793059200,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": false
+    },
+    {
+      "name": "future_beyond_tolerance",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793058899,
+      "header": "t=1793059200,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": false
+    },
+    {
+      "name": "body_tampered",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"echoue\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059210,
+      "header": "t=1793059200,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": false
+    },
+    {
+      "name": "wrong_secret",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059210,
+      "header": "t=1793059200,v1=477dad7af069afe6282c38abb4ba1323074cf74961dfc1518b3b4f075d9d0b5e",
+      "valid": false
+    },
+    {
+      "name": "malformed_header",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059210,
+      "header": "v1=deadbeef",
+      "valid": false
+    },
+    {
+      "name": "second_signature_matches",
+      "body": "{\"created_at\":\"2026-10-27T00:00:00Z\",\"data\":{\"job_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"note\":\"é ✓\",\"statut\":\"reussi\"},\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"object\":\"event\",\"project_id\":\"00000000-0000-4000-8000-000000000000\",\"type\":\"job.succeeded\"}",
+      "timestamp": 1793059200,
+      "now": 1793059210,
+      "header": "t=1793059200,v1=0000000000000000000000000000000000000000000000000000000000000000,v1=d1e0a35d497787cd438c811990be6470f2e08d2bd9fe0bb05a20e96758f4ca78",
+      "valid": true
+    }
+  ]
+}

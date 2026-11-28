@@ -1,1 +1,37 @@
-# galon-cli
+# Galon CLI
+
+**Your AI deploys for you — and so does your terminal.** Put a site online on Galon Cloud from the command line: sign in once in the browser, no key to copy.
+
+```bash
+pip install galon
+galon login              # opens the browser: sign in to Galon, choose the project, Allow
+galon deploy ./dist      # a static folder (index.html at its root) to a private preview
+```
+
+Signing in from a server or over SSH? `galon login --no-browser` prints the link; open it on any device, then paste back the address the browser ends on.
+
+Coming soon: standalone binaries through npm, Homebrew and winget (no Python needed).
+
+`galon deploy` uploads the folder, runs the deploy steps and prints the preview address. The preview is private: open it from the console (**Deploy › Visit**) or with a share link made there.
+
+## More commands
+
+```bash
+galon projects                       # the project and environment you are signed in to
+galon status djy_...                 # a deploy and its steps
+galon deploy list                    # recent preview deploys
+galon deploy logs djy_... --follow   # build log
+galon promote djy_... --yes          # a verified preview becomes production (live project)
+galon rollback --yes                 # production goes back to the previous release
+galon --json deploy list             # raw JSON, for scripts
+galon logout
+```
+
+On a server or in CI, use a key instead of the browser: `export GALON_API_KEY=gln_test_...` then `galon login --with-key` (the key is read from the environment or typed, never echoed, stored with mode 0600).
+
+## With an AI assistant
+
+The same actions are available to Claude, ChatGPT, Cursor, VS Code and other MCP clients through the [Galon MCP server](https://github.com/Galon-AI/galon-mcp): `https://api.galon.ai/v1/mcp`.
+
+Python 3.9 or later, standard library only. Licence: MIT. Contact: contact@galon.ai. [galon.ai](https://galon.ai)
+

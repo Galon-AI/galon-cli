@@ -1,0 +1,66 @@
+# Proof that the `galon` CLI installs and answers on Linux, macOS and Windows, WITHOUT any sign-in, key or token:
+# --help, --version, doctor (offline and online), completion for each shell, mcp. Nothing is published, nothing is
+# deployed. Runs on every push and pull request, and by hand.
+name: epreuve
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-13, windows-2022]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GALON_CONFIG_DIR: ${{ runner.temp }}/galon-config
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Install from this repository in a fresh virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          if [ -x "$RUNNER_TEMP/v/Scripts/python.exe" ]; then B="$RUNNER_TEMP/v/Scripts"; else B="$RUNNER_TEMP/v/bin"; fi
+          echo "B=$B" >> "$GITHUB_ENV"
+          "$B/python" -m pip install --upgrade pip
+          "$B/python" -m pip install ./python
+      - name: galon --version and --help
+        run: |
+          "$B/galon" --version | grep -q "^galon 1\."
+          "$B/galon" --help | grep -q "exit codes:"
+          "$B/galon" --help | grep -q "collects no telemetry"
+          "$B/galon" deploy --help | grep -q "example:"
+      - name: Not signed in is a clean refusal (exit 3)
+        run: |
+          set +e; "$B/galon" status; rc=$?; set -e
+          test "$rc" -eq 3
+      - name: galon doctor (offline, then online)
+        run: |
+          "$B/galon" doctor --offline
+          "$B/galon" --json doctor | python -c "import json,sys; v=json.load(sys.stdin); assert v['ok'], v"
+      - name: galon completion (bash, zsh, fish, PowerShell)
+        run: |
+          for s in bash zsh fish powershell; do "$B/galon" completion "$s" > "completion.$s"; test -s "completion.$s"; done
+          bash -n completion.bash
+      - name: Load the PowerShell completion
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: . ./completion.powershell
+      - name: galon mcp (every client, JSON)
+        run: |
+          "$B/galon" mcp
+          "$B/galon" --json mcp | python -c "import json,sys; v=json.load(sys.stdin); assert v['url'].endswith('/v1/mcp'); assert set(v['clients'])=={'claude','chatgpt','cursor','vscode'}"
+      - name: Every command has its help
+        run: |
+          "$B/galon" --json actions | python -c "import json,sys; v=json.load(sys.stdin); assert v['count'] > 150, v['count']"
+          "$B/galon" storage list-buckets --help | grep -q "example:"
+          "$B/galon" init --list

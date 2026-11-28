@@ -1,0 +1,44 @@
+# Publishes the Python package `galon` (SDK + full CLI) to PyPI with Trusted Publishing (OIDC): no token stored.
+# PyPI pending publisher: project "galon", owner "Galon-AI", repository "galon-cli", workflow "publish.yml"
+# (environment "pypi" if one was set there; with none, any environment is accepted).
+# Triggered by the tag itself: a release created by release.yml with GITHUB_TOKEN would not start this workflow.
+name: publish
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Version of the package = tag
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$V\"$" python/pyproject.toml || { echo "python/pyproject.toml version is not $V"; exit 1; }
+      - name: Test
+        working-directory: python
+        run: python -m unittest discover -s tests
+      - name: Build
+        working-directory: python
+        run: python -m pip install --upgrade build && python -m build
+      - name: Smoke test of the wheel (offline)
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install python/dist/*.whl
+          /tmp/v/bin/galon --version
+          set +e; GALON_CONFIG_DIR=/tmp/empty /tmp/v/bin/galon projects; test $? -eq 3
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: python/dist/ }
+  pypi:
+    needs: build
+    runs-on: ubuntu-22.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist/ }
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "galon"
+version = "1.0.0"
+description = "Official Galon Cloud SDK for Python: Mail, AI, Geo, Search, Storage, Backend, Compute, Deploy, Domains, Functions."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["galon", "cloud", "email", "transactional", "geocoding", "maps", "search", "storage", "ai", "llm", "deploy",
+            "domains", "postgres", "mcp", "ai-agents", "sdk"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Topic :: Communications :: Email",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://cloud.galon.ai"
+Documentation = "https://cloud.galon.ai/cloud/docs"
+Source = "https://github.com/galon-ai/galon-python"
+Issues = "https://github.com/galon-ai/galon-python/issues"
+
+[project.scripts]
+galon = "galon.terminal:main"
+galon-mcp = "galon.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+galon = ["py.typed"]
