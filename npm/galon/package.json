@@ -1,5 +1,5 @@
 {
-  "name": "galon",
+  "name": "@galon-ai/cli",
   "version": "@@VERSION@@",
   "description": "Galon Cloud command line: galon login, galon deploy ./dist. Your AI deploys for you, and so does your terminal.",
   "license": "MIT",

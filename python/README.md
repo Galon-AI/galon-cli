@@ -70,7 +70,8 @@ event = verify_webhook(raw_body, request.headers, secret=os.environ["GALON_WEBHO
 
 ## Command line
 
-`pip install galon` installs the `galon` command. Sign in once in the browser, no key to copy:
+`pip install galon` installs the `galon` command (without Python: `npm install -g @galon-ai/cli`, or
+`npx @galon-ai/cli deploy ./dist`). Sign in once in the browser, no key to copy:
 
 ```bash
 galon login                 # opens the browser: sign in to Galon, choose the project, Allow

@@ -5,7 +5,7 @@ One source, `python/src/galon/` (standard library only), four install channels.
 | Channel | What is installed | Built by |
 |---|---|---|
 | `pip install galon` | the Python package (SDK + CLI), run by the user's Python 3.9+ | `publish.yml` (PyPI, Trusted Publishing) |
-| `npm install -g galon` | a standalone binary (no Python needed) | `release.yml` |
+| `npm install -g @galon-ai/cli` | a standalone binary (no Python needed) | `release.yml` |
 | `brew install galon-ai/tap/galon` | the same standalone binary | `release.yml` writes the formula |
 | `winget install GalonAI.Galon` | the same `galon.exe`, portable zip | `release.yml` writes the manifests |
 
@@ -48,18 +48,19 @@ python3 -m venv /tmp/pyi && /tmp/pyi/bin/pip install "pyinstaller==6.11.1"
   1. `build`: one binary per target, smoke test on its own runner (`--version`, `--help`, `status` exit code 3 when
      not signed in, `deploy <folder>` exit code 3 when not signed in, `doctor --offline`, completion for every shell, `mcp`, `actions`). Then the archive (`.tar.gz`, or
      `.zip` on Windows) and its `.sha256`.
-  2. `npm-pack`: the five `@galon-ai/cli-<target>` packages and `galon`, as tarballs.
+  2. `npm-pack`: the five `@galon-ai/cli-<target>` packages and `@galon-ai/cli`, as tarballs.
   3. `npm-smoke`: on each runner, `packaging/npm_smoke.py` lays out `node_modules/` from the tarballs and runs the
-     `galon` launcher with Node. Python does the extraction, not `tar`, so Windows paths behave like the others.
+     `@galon-ai/cli` launcher with Node. Python does the extraction, not `tar`, so Windows paths behave like the others.
   4. `distribution-files`: the Homebrew formula and the winget manifests, with the real sha256 (artifact
      `distribution-files`).
   5. `github-release` (publish only): archives, `.sha256` files and `SHA256SUMS` attached to the release.
-  6. `npm-publish` (publish only): platform packages first, then `galon`, with provenance, using the `NPM_TOKEN`
-     secret. A version that is already published is skipped, so the job can be re-run.
+  6. `npm-publish` (publish only): platform packages first, then `@galon-ai/cli`, by npm trusted publishing (OIDC,
+     npm 11.5.1 or later, environment `npm`, no token); npm adds provenance automatically. A version that is already
+     published is skipped, so the job can be re-run.
 
 ## npm
 
-`galon` is a small Node launcher (`npm/galon/bin/galon.js`, Node 18+) with **no install script**. It runs the binary of
+`@galon-ai/cli` (it installs the `galon` command) is a small Node launcher (`npm/galon/bin/galon.js`, Node 18+) with **no install script**. It runs the binary of
 the platform package that npm installed through `optionalDependencies` (`npm/platform/package.json`, fields `os` and
 `cpu`). This is the pattern esbuild uses. Nothing is downloaded at run time, and it works where install scripts are
 disabled.

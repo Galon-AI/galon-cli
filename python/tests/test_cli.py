@@ -303,5 +303,29 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+
+
+class UpgradeChannels(unittest.TestCase):
+    """`galon upgrade` names npm alone for the binary npm installed, every published channel otherwise."""
+
+    def setUp(self):
+        import importlib.util
+        path = os.path.join(os.path.dirname(__file__), "..", "src", "galon", "galon_commandes.py")
+        spec_ = importlib.util.spec_from_file_location("galon_commandes_upgrade_test", path)
+        self.m = importlib.util.module_from_spec(spec_)
+        spec_.loader.exec_module(self.m)
+
+    def test_npm_binary(self):
+        for exe in ("/usr/lib/node_modules/@galon-ai/cli-linux-x64/bin/galon",
+                    "C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@galon-ai\\cli-win32-x64\\bin\\galon.exe"):
+            self.assertEqual(self.m.upgrade_channels(exe, True), ["npm install -g @galon-ai/cli"])
+
+    def test_other_installs(self):
+        both = ["pip install --upgrade galon", "npm install -g @galon-ai/cli"]
+        self.assertEqual(self.m.upgrade_channels("/usr/bin/python3", False), both)
+        self.assertEqual(self.m.upgrade_channels("/usr/local/bin/galon", True), both)
+        self.assertEqual(self.m.upgrade_channels("/x/node_modules/@galon-ai/cli-linux-x64/bin/galon", False), both)
+
+
 if __name__ == "__main__":
     unittest.main()

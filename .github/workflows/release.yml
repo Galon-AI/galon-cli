@@ -1,5 +1,5 @@
 # Standalone `galon` binaries (PyInstaller, one file, no Python needed) for 5 targets, tested on their own runner,
-# then: archives + sha256 on the GitHub release, npm packages (`galon` + `@galon-ai/cli-<target>`), and the Homebrew
+# then: archives + sha256 on the GitHub release, npm packages (`@galon-ai/cli` + `@galon-ai/cli-<target>`), and the Homebrew
 # formula and winget manifests as artifacts (copied into their repositories by hand, never pushed from here).
 #
 # Publishing happens ONLY from a tag ref vX.Y.Z: on the tag push, or by hand on that tag with publish = true.
@@ -143,7 +143,7 @@ jobs:
         with: { node-version: "22" }
       - uses: actions/download-artifact@v4
         with: { path: bins, pattern: "bin-*" }
-      - name: Pack the 5 platform packages and `galon`
+      - name: Pack the 5 platform packages and `@galon-ai/cli`
         run: |
           mkdir -p tarballs
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
@@ -187,7 +187,7 @@ jobs:
         with: { name: npm-tarballs, path: tarballs }
       # Python extracts the tarballs and runs Node without a shell: no `tar` (GNU tar of Git or bsdtar of System32,
       # depending on PATH) and no Windows path (D:\a\_temp) handed to a bash tool.
-      - name: The `galon` launcher runs the platform binary (layout npm installs, no registry needed)
+      - name: The `@galon-ai/cli` launcher runs the platform binary (layout npm installs, no registry needed)
         run: python packaging/npm_smoke.py --version "${{ needs.version.outputs.version }}" --target "${{ matrix.target }}" --tarballs tarballs --work npm-smoke
 
   distribution-files:
@@ -226,24 +226,30 @@ jobs:
     environment: npm
     permissions:
       contents: read
-      id-token: write    # npm provenance
+      id-token: write    # npm trusted publishing (OIDC); provenance is generated automatically
     env:
       V: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: "22", registry-url: "https://registry.npmjs.org" }
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - name: npm with trusted publishing
+        run: |
+          npm install -g npm@latest
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
+            || { echo "npm 11.5.1 or later is required for trusted publishing"; exit 1; }
       - uses: actions/download-artifact@v4
         with: { name: npm-tarballs, path: tarballs }
-      - name: Platform packages first, then `galon` (a version already published is skipped)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # No token: the trusted publisher of each package (Galon-AI/galon-cli, release.yml, environment npm) lets npm
+      # exchange this job's OIDC token for a short-lived publish credential.
+      - name: Platform packages first, then `@galon-ai/cli` (a version already published is skipped)
         run: |
-          test -n "$NODE_AUTH_TOKEN" || { echo "secret NPM_TOKEN is not set"; exit 1; }
           pub() {
             if npm view "$1@$V" version > /dev/null 2>&1; then echo "$1@$V already published"; return 0; fi
-            npm publish "$2" --access public --provenance
+            npm publish "$2" --access public
           }
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             pub "@galon-ai/cli-$t" "./tarballs/galon-ai-cli-$t-$V.tgz"
           done
-          pub galon "./tarballs/galon-$V.tgz"
+          pub @galon-ai/cli "./tarballs/galon-ai-cli-$V.tgz"

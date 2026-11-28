@@ -15,12 +15,14 @@ Signing in from a server or over SSH? `galon login --no-browser` prints the link
 | Channel | Command | Status |
 |---|---|---|
 | PyPI (Python 3.9+) | `pip install galon` | available |
-| npm (standalone binary, no Python needed) | `npm install -g galon` | coming soon |
+| npm (standalone binary, no Python needed) | `npm install -g @galon-ai/cli` | available |
 | Homebrew (macOS, Linux) | `brew install galon-ai/tap/galon` | coming soon |
 | winget (Windows) | `winget install GalonAI.Galon` | coming soon |
 
 Standalone binaries are built for Linux (x64, arm64), macOS (Apple silicon, Intel) and Windows (x64). Each archive on
 the [releases page](https://github.com/Galon-AI/galon-cli/releases) comes with its `.sha256`.
+
+Without installing anything: `npx @galon-ai/cli deploy ./dist` (sign in first with `npx @galon-ai/cli login`).
 
 `galon deploy` uploads the folder, runs the deploy steps and prints the preview address. The preview is private: open it from the console (**Deploy › Visit**) or with a share link made there.
 

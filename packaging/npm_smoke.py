@@ -2,7 +2,7 @@
 
     python packaging/npm_smoke.py --version 1.0.1 --target win32-x64 --tarballs tarballs --work npm-smoke
 
-Lays out `node_modules/` the way npm installs it (`galon` and `@galon-ai/cli-<target>`, from the packed tarballs), then
+Lays out `node_modules/` the way npm installs it (`@galon-ai/cli` and `@galon-ai/cli-<target>`, from the packed tarballs), then
 runs the `galon` launcher with Node: `--version` must print `galon <version>`, `status` must exit with 3 when not
 signed in. Last check: with no platform package installed, the launcher must exit with 1 and say so.
 Standard library only. Python does the extraction (not `tar`) and runs Node without a shell, so Windows paths, `.exe`
@@ -54,7 +54,8 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     modules = os.path.join(work, "node_modules")
     platform_dir = os.path.join(modules, "@galon-ai", "cli-" + a.target)
-    extract(os.path.join(a.tarballs, "galon-%s.tgz" % a.version), os.path.join(modules, "galon"))
+    main_dir = os.path.join(modules, "@galon-ai", "cli")
+    extract(os.path.join(a.tarballs, "galon-ai-cli-%s.tgz" % a.version), main_dir)
     extract(os.path.join(a.tarballs, "galon-ai-cli-%s-%s.tgz" % (a.target, a.version)), platform_dir)
 
     exe = os.path.join(platform_dir, "bin", "galon.exe" if a.target.startswith("win32") else "galon")
@@ -62,14 +63,14 @@ def main():
     if os.name != "nt":
         assert os.access(exe, os.X_OK), "not executable: " + exe
 
-    launcher = os.path.join(modules, "galon", "bin", "galon.js")
+    launcher = os.path.join(main_dir, "bin", "galon.js")
     env = dict(os.environ, GALON_CONFIG_DIR=os.path.join(work, "config"), DO_NOT_TRACK="1")
     rc, out = run(node, launcher, ["--version"], env)
     assert rc == 0 and out == "galon " + a.version, (rc, out)
     rc, _ = run(node, launcher, ["status"], env)
     assert rc == 3, rc
 
-    shutil.rmtree(os.path.join(modules, "@galon-ai"))
+    shutil.rmtree(platform_dir)
     rc, _ = run(node, launcher, ["--version"], env)
     assert rc == 1, rc
     print("npm smoke test ok:", a.target, a.version)

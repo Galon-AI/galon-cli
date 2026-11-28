@@ -45,9 +45,11 @@ MAX_TEMPLATE_BYTES = 25 * 1024 * 1024
 MAX_TEMPLATE_FILES = 512
 MAX_TEMPLATE_FILE_BYTES = 5 * 1024 * 1024
 PYPI_JSON = "https://pypi.org/pypi/galon/json"
-#: The install channels that are PUBLISHED (only these are shown by `galon upgrade`). npm, Homebrew and winget are
+#: The install channels that are PUBLISHED (only these are shown by `galon upgrade`). Homebrew and winget are
 #: added here the day they are published, never before.
-PUBLISHED_CHANNELS = ("pip install --upgrade galon",)
+PIP_CHANNEL = "pip install --upgrade galon"
+NPM_CHANNEL = "npm install -g @galon-ai/cli"
+PUBLISHED_CHANNELS = (PIP_CHANNEL, NPM_CHANNEL)
 LINK_DIR = ".galon"
 LINK_FILE = "project.json"
 SHELLS = ("bash", "zsh", "fish", "powershell")
@@ -909,6 +911,24 @@ def _version_tuple(text):
     return tuple(int(x) for x in re.findall(r"\d+", str(text))[:3])
 
 
+def _installed_by_npm(executable=None, frozen=None):
+    """True for the standalone binary that npm installed (.../node_modules/@galon-ai/cli-<target>/bin/galon)."""
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if not frozen:
+        return False
+    parts = os.path.normcase(executable or sys.executable or "").replace("\\", "/").split("/")
+    return any(parts[i] == "node_modules" and parts[i + 1] == "@galon-ai" and parts[i + 2].startswith("cli-")
+               for i in range(len(parts) - 2))
+
+
+def upgrade_channels(executable=None, frozen=None):
+    """npm only when npm installed this binary; otherwise every published channel."""
+    if _installed_by_npm(executable, frozen):
+        return [NPM_CHANNEL]
+    return list(PUBLISHED_CHANNELS)
+
+
 def cmd_upgrade(ctx):
     G = ctx["G"]
     data = _download(ctx, PYPI_JSON, 4 * 1024 * 1024, "package index")
@@ -917,7 +937,7 @@ def cmd_upgrade(ctx):
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         raise G.CliError("unavailable", "The package index answered without a version.") from None
     newer = _version_tuple(latest) > _version_tuple(G.VERSION)
-    commands = list(PUBLISHED_CHANNELS)
+    commands = upgrade_channels()
     view = {"current": G.VERSION, "latest": latest, "up_to_date": not newer, "commands": commands}
 
     def human(out):
