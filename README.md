@@ -10,7 +10,17 @@ galon deploy ./dist      # a static folder (index.html at its root) to a private
 
 Signing in from a server or over SSH? `galon login --no-browser` prints the link; open it on any device, then paste back the address the browser ends on.
 
-Coming soon: standalone binaries through npm, Homebrew and winget (no Python needed).
+## Install
+
+| Channel | Command | Status |
+|---|---|---|
+| PyPI (Python 3.9+) | `pip install galon` | available |
+| npm (standalone binary, no Python needed) | `npm install -g galon` | coming soon |
+| Homebrew (macOS, Linux) | `brew install galon-ai/tap/galon` | coming soon |
+| winget (Windows) | `winget install GalonAI.Galon` | coming soon |
+
+Standalone binaries are built for Linux (x64, arm64), macOS (Apple silicon, Intel) and Windows (x64). Each archive on
+the [releases page](https://github.com/Galon-AI/galon-cli/releases) comes with its `.sha256`.
 
 `galon deploy` uploads the folder, runs the deploy steps and prints the preview address. The preview is private: open it from the console (**Deploy › Visit**) or with a share link made there.
 

@@ -1,0 +1,254 @@
+# Standalone `galon` binaries (PyInstaller, one file, no Python needed) for 5 targets, tested on their own runner,
+# then: archives + sha256 on the GitHub release, npm packages (`galon` + `@galon-ai/cli-<target>`), and the Homebrew
+# formula and winget manifests as artifacts (copied into their repositories by hand, never pushed from here).
+#
+# Publishing happens ONLY from a tag ref vX.Y.Z: on the tag push, or by hand on that tag with publish = true.
+# Run by hand with publish = false (the default) to build and test everything without publishing anything.
+# PyPI is published by publish.yml on the same tag, not here.
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+    branches: ["main"]      # build and test only: publishing needs a vX.Y.Z tag ref
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish (GitHub release assets + npm). Only honoured when run on a vX.Y.Z tag."
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: One version everywhere (pyproject, CLI, SDK, tag)
+        env:
+          EVENT: ${{ github.event_name }}
+          WANT: ${{ inputs.publish }}
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"$/\1/p' python/pyproject.toml)
+          test -n "$V"
+          grep -q "^VERSION = \"$V\"$" python/src/galon/cli_complete.py || { echo "cli_complete.py VERSION is not $V"; exit 1; }
+          grep -q "^VERSION = \"$V\"$" python/src/galon/_http.py || { echo "_http.py VERSION is not $V"; exit 1; }
+          PUBLISH=false
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "$GITHUB_REF_NAME" = "v$V" || { echo "tag $GITHUB_REF_NAME does not match version $V"; exit 1; }
+            if [ "$EVENT" = "push" ] || [ "$WANT" = "true" ]; then PUBLISH=true; fi
+          elif [ "$WANT" = "true" ]; then
+            echo "::warning::publish = true is ignored outside a vX.Y.Z tag: build and test only"
+          fi
+          echo "version=$V publish=$PUBLISH"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,     target: linux-x64,    exe: galon }
+          - { os: ubuntu-22.04-arm, target: linux-arm64,  exe: galon }
+          - { os: macos-15-intel,   target: darwin-x64,   exe: galon }
+          - { os: macos-15,         target: darwin-arm64, exe: galon }
+          - { os: windows-2022,     target: win32-x64,    exe: galon.exe }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      V: ${{ needs.version.outputs.version }}
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: PyInstaller (in its own virtual environment)
+        run: |
+          python -m venv "$RUNNER_TEMP/pyi"
+          if [ -x "$RUNNER_TEMP/pyi/Scripts/python.exe" ]; then P="$RUNNER_TEMP/pyi/Scripts/python.exe"; else P="$RUNNER_TEMP/pyi/bin/python"; fi
+          "$P" -m pip install --upgrade pip
+          "$P" -m pip install "pyinstaller==6.11.1"
+          echo "P=$P" >> "$GITHUB_ENV"
+      - name: Build (one file)
+        run: '"$P" -m PyInstaller --clean --noconfirm --distpath dist --workpath "$RUNNER_TEMP/work" packaging/galon.spec'
+      - name: Signature (macOS, ad-hoc by PyInstaller)
+        if: runner.os == 'macOS'
+        run: codesign --verify --verbose dist/galon && file dist/galon
+      - name: Smoke test (offline, no sign-in, no key)
+        run: |
+          B="$PWD/dist/${{ matrix.exe }}"
+          export GALON_CONFIG_DIR="$RUNNER_TEMP/galon-config"
+          test "$("$B" --version | tr -d '\r')" = "galon $V"
+          "$B" --help > help.txt
+          grep -q "exit codes:" help.txt
+          grep -q "collects no telemetry" help.txt
+          "$B" deploy --help | grep -q "example:"
+          set +e; "$B" status; rc=$?; set -e
+          test "$rc" -eq 3
+          "$B" doctor --offline
+          for s in bash zsh fish powershell; do "$B" completion "$s" > "completion.$s"; test -s "completion.$s"; done
+          bash -n completion.bash
+          "$B" mcp > /dev/null
+          "$B" --json mcp | python -c "import json,sys; v=json.load(sys.stdin); assert v['url'].endswith('/v1/mcp'); assert set(v['clients'])=={'claude','chatgpt','cursor','vscode'}"
+          "$B" --json actions | python -c "import json,sys; v=json.load(sys.stdin); assert v['count'] > 150, v['count']"
+          "$B" storage list-buckets --help | grep -q "example:"
+          "$B" init --list > /dev/null
+      - name: Load the PowerShell completion
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: . ./completion.powershell
+      - name: Archive + sha256
+        run: |
+          N="galon-$V-${{ matrix.target }}"
+          mkdir -p out stage
+          cp "dist/${{ matrix.exe }}" LICENSE README.md stage/
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd stage && 7z a -tzip "../out/$N.zip" . > /dev/null)
+          else
+            chmod 755 stage/galon
+            tar -czf "out/$N.tar.gz" -C stage galon LICENSE README.md
+          fi
+          cd out
+          for f in *; do
+            if command -v sha256sum > /dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          done
+          cat ./*.sha256
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-${{ matrix.target }}", path: "out/*", if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: "bin-${{ matrix.target }}", path: "dist/${{ matrix.exe }}", if-no-files-found: error }
+
+  npm-pack:
+    needs: [version, build]
+    runs-on: ubuntu-22.04
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/download-artifact@v4
+        with: { path: bins, pattern: "bin-*" }
+      - name: Pack the 5 platform packages and `galon`
+        run: |
+          mkdir -p tarballs
+          for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            d="build/$t"; mkdir -p "$d/bin"
+            sed -e "s/@@TARGET@@/$t/g" -e "s/@@OS@@/${t%-*}/g" -e "s/@@CPU@@/${t#*-}/g" -e "s/@@VERSION@@/$V/g" \
+              npm/platform/package.json > "$d/package.json"
+            cp bins/bin-$t/* "$d/bin/"
+            chmod 755 "$d/bin/"*
+            cp LICENSE "$d/"
+            npm pack "./$d" --pack-destination tarballs
+          done
+          mkdir -p build/galon
+          cp -r npm/galon/bin build/galon/
+          sed "s/@@VERSION@@/$V/g" npm/galon/package.json > build/galon/package.json
+          cp LICENSE README.md build/galon/
+          if grep -R "@@" build/*/package.json; then echo "placeholder left"; exit 1; fi
+          npm pack ./build/galon --pack-destination tarballs
+          ls -la tarballs
+      - uses: actions/upload-artifact@v4
+        with: { name: npm-tarballs, path: "tarballs/*.tgz", if-no-files-found: error }
+
+  npm-smoke:
+    needs: [version, npm-pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,     target: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: linux-arm64 }
+          - { os: macos-15-intel,   target: darwin-x64 }
+          - { os: macos-15,         target: darwin-arm64 }
+          - { os: windows-2022,     target: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "18" }
+      - uses: actions/download-artifact@v4
+        with: { name: npm-tarballs, path: tarballs }
+      - name: The `galon` launcher runs the platform binary (layout npm installs, no registry needed)
+        run: |
+          M="$RUNNER_TEMP/m/node_modules"
+          mkdir -p "$M/galon" "$M/@galon-ai/cli-${{ matrix.target }}"
+          tar -xzf "tarballs/galon-$V.tgz" -C "$M/galon" --strip-components=1
+          tar -xzf "tarballs/galon-ai-cli-${{ matrix.target }}-$V.tgz" -C "$M/@galon-ai/cli-${{ matrix.target }}" --strip-components=1
+          if [ "$RUNNER_OS" != "Windows" ]; then test -x "$M/@galon-ai/cli-${{ matrix.target }}/bin/galon"; fi
+          test "$(node "$M/galon/bin/galon.js" --version | tr -d '\r')" = "galon $V"
+          set +e; GALON_CONFIG_DIR="$RUNNER_TEMP/c" node "$M/galon/bin/galon.js" status; rc=$?; set -e
+          test "$rc" -eq 3
+
+  distribution-files:
+    needs: [version, build]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: assets, pattern: "dist-*", merge-multiple: true }
+      - name: Homebrew formula + winget manifests with the real sha256
+        run: python3 packaging/distribution_files.py --version "${{ needs.version.outputs.version }}" --assets assets --out distribution
+      - uses: actions/upload-artifact@v4
+        with: { name: distribution-files, path: distribution/, if-no-files-found: error }
+
+  github-release:
+    needs: [version, build, npm-smoke]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: assets, pattern: "dist-*", merge-multiple: true }
+      - run: cd assets && cat ./*.sha256 > SHA256SUMS && cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+  npm-publish:
+    needs: [version, npm-smoke, github-release]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-22.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write    # npm provenance
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", registry-url: "https://registry.npmjs.org" }
+      - uses: actions/download-artifact@v4
+        with: { name: npm-tarballs, path: tarballs }
+      - name: Platform packages first, then `galon` (a version already published is skipped)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          test -n "$NODE_AUTH_TOKEN" || { echo "secret NPM_TOKEN is not set"; exit 1; }
+          pub() {
+            if npm view "$1@$V" version > /dev/null 2>&1; then echo "$1@$V already published"; return 0; fi
+            npm publish "$2" --access public --provenance
+          }
+          for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            pub "@galon-ai/cli-$t" "tarballs/galon-ai-cli-$t-$V.tgz"
+          done
+          pub galon "tarballs/galon-$V.tgz"

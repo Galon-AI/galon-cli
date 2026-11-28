@@ -1,0 +1,13 @@
+{
+  "name": "@galon-ai/cli-@@TARGET@@",
+  "version": "@@VERSION@@",
+  "description": "The galon command line as a standalone binary for @@TARGET@@. Installed by the `galon` package; not meant to be installed directly.",
+  "license": "MIT",
+  "os": ["@@OS@@"],
+  "cpu": ["@@CPU@@"],
+  "files": ["bin", "LICENSE"],
+  "preferUnplugged": true,
+  "repository": { "type": "git", "url": "git+https://github.com/Galon-AI/galon-cli.git" },
+  "homepage": "https://galon.ai",
+  "publishConfig": { "access": "public", "provenance": true }
+}

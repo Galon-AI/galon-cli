@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-14, windows-2022]
+        # macos-14 and macos-13 are retired on GitHub-hosted runners ("configuration not supported"): macos-15 is arm64.
+        os: [ubuntu-22.04, macos-15, macos-15-intel, windows-2022]
         python: ["3.9", "3.13"]
     runs-on: ${{ matrix.os }}
     defaults:

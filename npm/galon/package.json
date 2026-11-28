@@ -1,0 +1,21 @@
+{
+  "name": "galon",
+  "version": "@@VERSION@@",
+  "description": "Galon Cloud command line: galon login, galon deploy ./dist. Your AI deploys for you, and so does your terminal.",
+  "license": "MIT",
+  "bin": { "galon": "bin/galon.js" },
+  "files": ["bin", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "optionalDependencies": {
+    "@galon-ai/cli-linux-x64": "@@VERSION@@",
+    "@galon-ai/cli-linux-arm64": "@@VERSION@@",
+    "@galon-ai/cli-darwin-x64": "@@VERSION@@",
+    "@galon-ai/cli-darwin-arm64": "@@VERSION@@",
+    "@galon-ai/cli-win32-x64": "@@VERSION@@"
+  },
+  "keywords": ["galon", "cli", "deploy", "static-site", "mcp", "ai-agents"],
+  "homepage": "https://galon.ai",
+  "repository": { "type": "git", "url": "git+https://github.com/Galon-AI/galon-cli.git" },
+  "bugs": { "url": "https://github.com/Galon-AI/galon-cli/issues" },
+  "publishConfig": { "access": "public", "provenance": true }
+}
