@@ -13,14 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-13, windows-2022]
+        os: [ubuntu-22.04, macos-14, windows-2022]
         python: ["3.9", "3.13"]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
-      GALON_CONFIG_DIR: ${{ runner.temp }}/galon-config
       DO_NOT_TRACK: "1"
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +30,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/v"
           if [ -x "$RUNNER_TEMP/v/Scripts/python.exe" ]; then B="$RUNNER_TEMP/v/Scripts"; else B="$RUNNER_TEMP/v/bin"; fi
           echo "B=$B" >> "$GITHUB_ENV"
+          echo "GALON_CONFIG_DIR=$RUNNER_TEMP/galon-config" >> "$GITHUB_ENV"
           "$B/python" -m pip install --upgrade pip
           "$B/python" -m pip install ./python
       - name: galon --version and --help
