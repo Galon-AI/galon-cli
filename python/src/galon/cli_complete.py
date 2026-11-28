@@ -40,7 +40,7 @@ from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 KEY_ENV = "GALON_API_KEY"
 #: CI: an EXISTING sign-in token (the CLI never creates a key), sent as is; it wins over the stored sign-in.
 TOKEN_ENV = "GALON_TOKEN"

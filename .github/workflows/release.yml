@@ -244,6 +244,6 @@ jobs:
             npm publish "$2" --access public --provenance
           }
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-            pub "@galon-ai/cli-$t" "tarballs/galon-ai-cli-$t-$V.tgz"
+            pub "@galon-ai/cli-$t" "./tarballs/galon-ai-cli-$t-$V.tgz"
           done
-          pub galon "tarballs/galon-$V.tgz"
+          pub galon "./tarballs/galon-$V.tgz"

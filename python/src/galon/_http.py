@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 from ._errors import GalonConnectionError, error_from_response
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 DEFAULT_BASE_URL = "https://api.galon.ai/v1"
 MAX_SERVER_DELAY = 60.0
 
