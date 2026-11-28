@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "galon"
-version = "1.0.0"
-description = "Official Galon Cloud SDK for Python: Mail, AI, Geo, Search, Storage, Backend, Compute, Deploy, Domains, Functions."
+version = "1.0.1"
+description = "Galon CLI and Python SDK — Your AI deploys for you."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.9"

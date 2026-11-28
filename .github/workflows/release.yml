@@ -96,6 +96,9 @@ jobs:
           "$B" deploy --help | grep -q "example:"
           set +e; "$B" status; rc=$?; set -e
           test "$rc" -eq 3
+          mkdir -p site && echo "<p>ok</p>" > site/index.html
+          set +e; "$B" deploy site; rc=$?; set -e
+          test "$rc" -eq 3
           "$B" doctor --offline
           for s in bash zsh fish powershell; do "$B" completion "$s" > "completion.$s"; test -s "completion.$s"; done
           bash -n completion.bash
@@ -174,26 +177,18 @@ jobs:
           - { os: macos-15,         target: darwin-arm64 }
           - { os: windows-2022,     target: win32-x64 }
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      V: ${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
         with: { node-version: "18" }
       - uses: actions/download-artifact@v4
         with: { name: npm-tarballs, path: tarballs }
+      # Python extracts the tarballs and runs Node without a shell: no `tar` (GNU tar of Git or bsdtar of System32,
+      # depending on PATH) and no Windows path (D:\a\_temp) handed to a bash tool.
       - name: The `galon` launcher runs the platform binary (layout npm installs, no registry needed)
-        run: |
-          M="$RUNNER_TEMP/m/node_modules"
-          mkdir -p "$M/galon" "$M/@galon-ai/cli-${{ matrix.target }}"
-          tar -xzf "tarballs/galon-$V.tgz" -C "$M/galon" --strip-components=1
-          tar -xzf "tarballs/galon-ai-cli-${{ matrix.target }}-$V.tgz" -C "$M/@galon-ai/cli-${{ matrix.target }}" --strip-components=1
-          if [ "$RUNNER_OS" != "Windows" ]; then test -x "$M/@galon-ai/cli-${{ matrix.target }}/bin/galon"; fi
-          test "$(node "$M/galon/bin/galon.js" --version | tr -d '\r')" = "galon $V"
-          set +e; GALON_CONFIG_DIR="$RUNNER_TEMP/c" node "$M/galon/bin/galon.js" status; rc=$?; set -e
-          test "$rc" -eq 3
+        run: python packaging/npm_smoke.py --version "${{ needs.version.outputs.version }}" --target "${{ matrix.target }}" --tarballs tarballs --work npm-smoke
 
   distribution-files:
     needs: [version, build]

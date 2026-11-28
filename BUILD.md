@@ -46,10 +46,11 @@ python3 -m venv /tmp/pyi && /tmp/pyi/bin/pip install "pyinstaller==6.11.1"
   differs, or if the tag is not `v<version>`. PyPI, GitHub, npm, Homebrew and winget all carry the same version.
 - **Jobs:**
   1. `build`: one binary per target, smoke test on its own runner (`--version`, `--help`, `status` exit code 3 when
-     not signed in, `doctor --offline`, completion for every shell, `mcp`, `actions`). Then the archive (`.tar.gz`, or
+     not signed in, `deploy <folder>` exit code 3 when not signed in, `doctor --offline`, completion for every shell, `mcp`, `actions`). Then the archive (`.tar.gz`, or
      `.zip` on Windows) and its `.sha256`.
   2. `npm-pack`: the five `@galon-ai/cli-<target>` packages and `galon`, as tarballs.
-  3. `npm-smoke`: on each runner, the `galon` launcher runs the binary from its platform package.
+  3. `npm-smoke`: on each runner, `packaging/npm_smoke.py` lays out `node_modules/` from the tarballs and runs the
+     `galon` launcher with Node. Python does the extraction, not `tar`, so Windows paths behave like the others.
   4. `distribution-files`: the Homebrew formula and the winget manifests, with the real sha256 (artifact
      `distribution-files`).
   5. `github-release` (publish only): archives, `.sha256` files and `SHA256SUMS` attached to the release.

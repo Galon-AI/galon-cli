@@ -40,7 +40,7 @@ from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 KEY_ENV = "GALON_API_KEY"
 #: CI: an EXISTING sign-in token (the CLI never creates a key), sent as is; it wins over the stored sign-in.
 TOKEN_ENV = "GALON_TOKEN"
@@ -580,6 +580,8 @@ def zip_folder(root, left_out=None):
 def cmd_deploy_folder(ctx):
     """`galon deploy ./dist` : POST /v1/deploy/archives (the folder as a ZIP), then the steps until ready or failed."""
     a = ctx["args"]
+    # Without --dry-run the sign-in is checked FIRST (exit 3 before any look at the folder); a dry run needs none.
+    api = None if getattr(a, "dry_run", False) else ctx["api"]()
     left_out = []
     data, count = zip_folder(a.path, left_out=left_out)
     for name, why in left_out:
@@ -590,7 +592,6 @@ def cmd_deploy_folder(ctx):
                 "not_sent": [{"path": name, "reason": why} for name, why in left_out]}
         return view, lambda out: print("Would upload %d file%s (%d bytes zipped) from %s (dry run: nothing was sent)"
                                        % (count, "" if count == 1 else "s", len(data), view["folder"]), file=out)
-    api = ctx["api"]()
     key = _idem(a.idempotency_key, "deploy-folder")
     query = {"expires_at": _expires(a.expires_in, ctx["now"])} if a.expires_in is not None else None
     created = api.call("POST", "/deploy/archives", query=query, raw=data, content_type="application/zip",

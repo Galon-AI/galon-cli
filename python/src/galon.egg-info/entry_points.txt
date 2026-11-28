@@ -1,3 +1,0 @@
-[console_scripts]
-galon = galon.terminal:main
-galon-mcp = galon.mcp_server:main
