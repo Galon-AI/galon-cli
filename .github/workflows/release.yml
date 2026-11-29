@@ -229,27 +229,112 @@ jobs:
       id-token: write    # npm trusted publishing (OIDC); provenance is generated automatically
     env:
       V: ${{ needs.version.outputs.version }}
+      NPM_VERSION: "11.21.2"
     steps:
+      # Trusted publishing needs Node 22.14.0 or later and npm 11.5.1 or later; Node 22 ships npm 10. Both are pinned
+      # to exact versions (never npm@latest). No `registry-url`: setup-node would write an .npmrc that reads
+      # NODE_AUTH_TOKEN, and no token exists here; npmjs.org is npm's default registry.
       - uses: actions/setup-node@v4
-        with: { node-version: "22", registry-url: "https://registry.npmjs.org" }
-      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
-      - name: npm with trusted publishing
+        with: { node-version: "22.23.4" }
+      - name: npm ${{ env.NPM_VERSION }} (exact), and no token anywhere
         run: |
-          npm install -g npm@latest
-          npm --version
-          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
-            || { echo "npm 11.5.1 or later is required for trusted publishing"; exit 1; }
+          npm install -g "npm@$NPM_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION" || { echo "npm $(npm --version) is not $NPM_VERSION"; exit 1; }
+          node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=14)?0:1)' \
+            || { echo "Node 22.14.0 or later is required for trusted publishing"; exit 1; }
+          test -z "${NODE_AUTH_TOKEN:-}" && test -z "${NPM_TOKEN:-}" || { echo "a token is set: trusted publishing only"; exit 1; }
+          test ! -f "$HOME/.npmrc" || ! grep -q "_authToken" "$HOME/.npmrc" || { echo "~/.npmrc holds a token"; exit 1; }
       - uses: actions/download-artifact@v4
         with: { name: npm-tarballs, path: tarballs }
       # No token: the trusted publisher of each package (Galon-AI/galon-cli, release.yml, environment npm) lets npm
-      # exchange this job's OIDC token for a short-lived publish credential.
+      # exchange this job's OIDC token for a short-lived publish credential, and npm signs a provenance attestation.
       - name: Platform packages first, then `@galon-ai/cli` (a version already published is skipped)
         run: |
           pub() {
             if npm view "$1@$V" version > /dev/null 2>&1; then echo "$1@$V already published"; return 0; fi
-            npm publish "$2" --access public
+            npm publish "$2" --access public --provenance
           }
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             pub "@galon-ai/cli-$t" "./tarballs/galon-ai-cli-$t-$V.tgz"
           done
           pub @galon-ai/cli "./tarballs/galon-ai-cli-$V.tgz"
+      - name: Every package of this version carries a provenance attestation
+        run: |
+          for p in @galon-ai/cli-linux-x64 @galon-ai/cli-linux-arm64 @galon-ai/cli-darwin-x64 @galon-ai/cli-darwin-arm64 \
+                   @galon-ai/cli-win32-x64 @galon-ai/cli; do
+            ok=""
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              a=$(npm view --prefer-online "$p@$V" dist.attestations.provenance.predicateType 2>/dev/null || true)
+              if [ "$a" = "https://slsa.dev/provenance/v1" ]; then ok=1; break; fi
+              sleep 15
+            done
+            test -n "$ok" || { echo "$p@$V has no provenance attestation"; exit 1; }
+            echo "$p@$V: provenance $a"
+          done
+
+  # After a publication: install from the REAL public registries, on the 5 platforms, the way a user does.
+  # A failure here fails the release run (see RELEASE notes for what to do then).
+  registry-npm:
+    needs: [version, npm-publish]
+    if: needs.version.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,     target: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: linux-arm64 }
+          - { os: macos-15-intel,   target: darwin-x64 }
+          - { os: macos-15,         target: darwin-arm64 }
+          - { os: windows-2022,     target: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22.23.4" }
+      # No setup-python, and every PATH folder that holds a python executable is removed before npm runs.
+      - name: npm i -g, npx, upgrade channel, signatures (no Python on PATH)
+        run: node packaging/registry_npm_check.js --version "${{ needs.version.outputs.version }}" --target "${{ matrix.target }}"
+
+  registry-pip:
+    needs: [version, github-release]
+    if: needs.version.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # publish.yml publishes PyPI on the same tag, in parallel: wait until PyPI serves this version (30 min at most).
+      - name: Wait for galon ${{ env.V }} on PyPI
+        run: |
+          for i in $(seq 1 60); do
+            if python -c "import json,sys,urllib.request; d=json.load(urllib.request.urlopen('https://pypi.org/pypi/galon/$V/json', timeout=30)); sys.exit(0 if d['info']['version']=='$V' else 1)" 2>/dev/null; then
+              echo "galon $V is on PyPI"; exit 0
+            fi
+            sleep 30
+          done
+          echo "galon $V is not on PyPI after 30 minutes"; exit 1
+      - name: pip install galon==${{ env.V }} in a fresh virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          if [ -x "$RUNNER_TEMP/v/Scripts/python.exe" ]; then B="$RUNNER_TEMP/v/Scripts"; else B="$RUNNER_TEMP/v/bin"; fi
+          export GALON_CONFIG_DIR="$RUNNER_TEMP/galon-config"
+          for i in 1 2 3 4 5; do "$B/python" -m pip install --no-cache-dir "galon==$V" && break; sleep 30; done
+          test "$("$B/galon" --version | tr -d '\r')" = "galon $V"
+          set +e; "$B/galon" status; rc=$?; set -e
+          test "$rc" -eq 3
+          # `galon upgrade` of a pip install asks PyPI only, and sees this version (the index may lag a few minutes)
+          for i in $(seq 1 10); do
+            "$B/galon" --json upgrade > upgrade.json || true
+            if "$B/python" -c "import json,sys; v=json.load(open('upgrade.json')); sys.exit(0 if v['channel']=='pip' and v['latest']=='$V' and v['up_to_date'] else 1)"; then ok=1; break; fi
+            sleep 30
+          done
+          cat upgrade.json
+          test -n "${ok:-}"

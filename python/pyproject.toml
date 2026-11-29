@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "galon"
-version = "1.0.2"
+version = "1.0.3"
 description = "Galon CLI and Python SDK — Your AI deploys for you."
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,8 +24,9 @@ classifiers = [
 [project.urls]
 Homepage = "https://cloud.galon.ai"
 Documentation = "https://cloud.galon.ai/cloud/docs"
-Source = "https://github.com/galon-ai/galon-python"
-Issues = "https://github.com/galon-ai/galon-python/issues"
+Source = "https://github.com/Galon-AI/galon-cli"
+Issues = "https://github.com/Galon-AI/galon-cli/issues"
+Changelog = "https://github.com/Galon-AI/galon-cli/blob/main/CHANGELOG.md"
 
 [project.scripts]
 galon = "galon.terminal:main"

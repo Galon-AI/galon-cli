@@ -40,7 +40,7 @@ from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 KEY_ENV = "GALON_API_KEY"
 #: CI: an EXISTING sign-in token (the CLI never creates a key), sent as is; it wins over the stored sign-in.
 TOKEN_ENV = "GALON_TOKEN"
@@ -53,6 +53,18 @@ KEY_FORM = re.compile(r"^gln_(test|live)_[A-Za-z0-9_-]{43}$")
 KEY_LIKE = re.compile(r"gln_(?:test|live)_")
 TIMEOUT_S = 30
 MAX_UPLOAD_BYTES = 5 * 1024 ** 3
+#: `galon storage put`: one PUT up to SINGLE_PUT_BYTES (or the project's `single_upload_bytes`), parts above it
+#: (POST/GET/PUT/POST on the capability: /multipart, /parts, /parts/{n}, /complete). The part size and the number of
+#: parts are the ones the platform answers when the multipart upload is opened; these are only the defaults.
+SINGLE_PUT_BYTES = 256 * 1024 ** 2
+PART_BYTES = 64 * 1024 ** 2
+PARTS_MAX = 10000
+#: A capability lasts 5 minutes at most: it is renewed (begin replayed with the SAME Idempotency-Key: same upload,
+#: parts already received are kept) when less than this is left, or when the platform says it has expired.
+CAPABILITY_MARGIN_S = 60
+PART_ATTEMPTS = 5
+#: Answers of the upload address that mean « this capability is no longer valid »: renew it, then retry.
+_RENEW_STATUSES = (401, 403, 410)
 MAX_PREVIEW_S = 7 * 24 * 3600
 #: `galon deploy ./folder` : the archive the API accepts (POST /v1/deploy/archives), and what is left out of it.
 MAX_ARCHIVE_BYTES = 25 * 1024 * 1024
@@ -813,15 +825,361 @@ def cmd_domains(ctx):
     return value, lambda out: (show_job(job, out), print("Follow it with: galon status %s" % job.get("id"), file=out))
 
 
-def _sha256_file(path):
+def _sha256_file(path, progress=None):
     digest, size = hashlib.sha256(), 0
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             digest.update(chunk)
             size += len(chunk)
             if size > MAX_UPLOAD_BYTES:
-                raise CliError("usage", "File too large for one upload.")
+                raise CliError("usage", "File too large: %s at most (multipart upload)." % human_bytes(MAX_UPLOAD_BYTES))
+            if progress is not None:
+                progress.update(size)
+    if progress is not None:
+        progress.finish()
     return "sha256:" + digest.hexdigest(), size
+
+
+# ----------------------------------------------------------------------------------------------- large uploads
+def human_bytes(n):
+    n = float(max(0, n or 0))
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if n < 1024 or unit == "GiB":
+            return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
+        n /= 1024
+    return "%.1f GiB" % n
+
+
+def _duration(seconds):
+    if seconds is None:
+        return "--:--"
+    seconds = int(round(seconds))
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    return "%d:%02d:%02d" % (h, m, s) if h else "%d:%02d" % (m, s)
+
+
+def progress_line(label, done, total, base, elapsed, width=24):
+    """PURE: `label  42% [##########--------------] 1.2 GiB / 2.9 GiB  35.1 MiB/s  0:48 left`. The speed counts only
+    the bytes sent by THIS run (`done - base`: a resumed upload does not look faster than it is)."""
+    total = max(0, total)
+    done = min(max(0, done), total) if total else 0
+    ratio = done / total if total else 1.0
+    filled = int(width * ratio)
+    rate = (done - base) / elapsed if elapsed > 0 and done > base else 0.0
+    left = (total - done) / rate if rate > 0 else (0 if done >= total else None)
+    return "%s %3d%% [%s%s] %s / %s  %s/s  %s left" % (
+        label, int(ratio * 100), "#" * filled, "-" * (width - filled), human_bytes(done), human_bytes(total),
+        human_bytes(rate), _duration(left))
+
+
+class Progress:
+    """One line rewritten in place on `out` (stderr of a terminal); silent when `out` is None."""
+
+    def __init__(self, out, total, label, *, clock=time.monotonic, every_s=0.2):
+        self.out, self.total, self.label, self.clock, self.every_s = out, total, label, clock, every_s
+        self.base = self.done = 0
+        self.start = clock()
+        self.last = None
+
+    def resume_from(self, done):
+        self.base = self.done = done
+        self.start = self.clock()
+        self.update(done, force=True)
+
+    def update(self, done, force=False):
+        self.done = done
+        if self.out is None:
+            return
+        now = self.clock()
+        if not force and self.last is not None and now - self.last < self.every_s and done < self.total:
+            return
+        self.last = now
+        self.out.write("\r" + progress_line(self.label, done, self.total, self.base, now - self.start))
+        self.out.flush()
+
+    def finish(self):
+        if self.out is not None and self.last is not None:
+            self.update(self.done, force=True)
+            self.out.write("\n")
+            self.out.flush()
+
+
+class _Chunks:
+    """The bytes `[offset, offset + length)` of a file (or of `data`), as an iterable urllib body sent in 1 MiB
+    blocks, each one reported to `on_bytes(sent so far)`. Iterated again on a retry: it reads the file again."""
+
+    BLOCK = 1024 * 1024
+
+    def __init__(self, length, on_bytes=None, *, path=None, offset=0, data=None):
+        self.length, self.on_bytes, self.path, self.offset, self.data = length, on_bytes, path, offset, data
+
+    def __len__(self):
+        return self.length
+
+    def __iter__(self):
+        sent = 0
+        if self.data is not None:
+            view = memoryview(self.data)
+            while sent < self.length:
+                block = bytes(view[sent:sent + self.BLOCK])
+                sent += len(block)
+                yield block
+                if self.on_bytes:
+                    self.on_bytes(sent)
+            return
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            while sent < self.length:
+                block = f.read(min(self.BLOCK, self.length - sent))
+                if not block:
+                    raise OSError("the file is shorter than announced")
+                sent += len(block)
+                yield block
+                if self.on_bytes:
+                    self.on_bytes(sent)
+
+
+def _upload_url(url):
+    parts = urlparse.urlsplit(str(url or ""))
+    if not parts.hostname or not (parts.scheme == "https" or (parts.scheme == "http" and _loopback(parts.hostname))):
+        raise CliError("api_error", "The upload address returned by the API is not usable.")
+    return str(url)
+
+
+def transfer(method, url, headers=None, body=None, *, opener=None, timeout=None):
+    """One request to the upload address (the capability URL, or URL + /multipart, /parts, /parts/{n}, /complete),
+    WITHOUT the API key: the capability token is the only authority. Returns `(status, JSON)`; an HTTP error is an
+    answer (the caller decides); an unreachable address raises `network`."""
+    headers = {str(k): str(v) for k, v in (headers or {}).items() if str(k).lower() != "authorization"}
+    if body is None and method in ("POST", "PUT", "DELETE"):
+        body = b""
+    if body is not None and not any(k.lower() == "content-length" for k in headers):
+        headers["Content-Length"] = str(len(body))
+    headers.setdefault("User-Agent", "galon-cli/" + VERSION)
+    req = urlrequest.Request(_upload_url(url), data=body, method=method, headers=headers)
+    try:
+        with (opener or urlrequest.urlopen)(req, timeout=timeout or TIMEOUT_S) as resp:
+            return resp.status, _json(resp.read())
+    except urlerror.HTTPError as exc:
+        raw = exc.read() if hasattr(exc, "read") else b""
+        return exc.code, _json(raw)
+    except (urlerror.URLError, OSError, ValueError) as exc:
+        raise CliError("network", "Cannot reach the upload address (%s)." % type(exc).__name__) from None
+
+
+def _code_of(value):
+    detail = value.get("detail") if isinstance(value, dict) else None
+    code = detail.get("code") if isinstance(detail, dict) else None
+    return code if isinstance(code, str) else ""
+
+
+def _instant(text):
+    try:
+        # Python 3.9 reads only 0 or 6 digits of fractions: they are dropped (a second does not matter here).
+        moment = datetime.fromisoformat(re.sub(r"\.\d+", "", str(text)).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+class LargeUpload:
+    """`galon storage put` of one file up to 5 GiB: begin (SHA-256 of the whole file announced), the bytes to the
+    capability (one PUT up to the single-upload limit, parts above it), complete, commit.
+
+    Resumable: the Idempotency-Key is derived from (bucket, key, SHA-256), so the same command run again replays the
+    same upload; the platform answers which parts it already has, and only the missing ones are sent. The capability
+    lasts 5 minutes at most: it is renewed by replaying begin with the same key."""
+
+    def __init__(self, ctx, api, bucket, path, key, size, checksum, idem, progress):
+        self.ctx, self.api, self.bucket, self.path, self.key = ctx, api, bucket, path, key
+        self.size, self.checksum, self.idem, self.progress = size, checksum, idem, progress
+        self.now, self.sleep, self.opener = ctx["now"], ctx["sleep"], ctx["upload_opener"]
+        self.receipt, self.cap = {}, None
+        self.single_limit = SINGLE_PUT_BYTES
+
+    # -- the API side ---------------------------------------------------------------------------------------
+    def begin(self):
+        self.receipt = self.api.call("POST", "/storage/buckets/%s/uploads" % _segment(self.bucket),
+                                     body={"key": self.key, "size_bytes": self.size, "checksum": self.checksum},
+                                     idempotency_key=self.idem)
+        self.cap = self.receipt.get("capability") or None
+        return self.receipt
+
+    def committed(self):
+        return self.receipt.get("commit") if isinstance(self.receipt.get("commit"), dict) else None
+
+    def commit(self):
+        upload_id = _segment((self.receipt.get("upload") or {}).get("id"))
+        for attempt in range(PART_ATTEMPTS):
+            try:
+                return self.api.call("POST", "/storage/uploads/%s/commit" % upload_id)
+            except CliError as exc:
+                if exc.exit_name not in ("unavailable", "network") or attempt == PART_ATTEMPTS - 1:
+                    raise
+                self.sleep(2 ** attempt)
+        raise CliError("unavailable", "The commit kept failing.")
+
+    def fresh(self):
+        """Renews the capability when less than CAPABILITY_MARGIN_S is left, or when there is none (refused). A
+        capability without `expires_at` is renewed only when the upload address refuses it."""
+        expires = _instant((self.cap or {}).get("expires_at"))
+        if self.cap is None or (expires is not None
+                                and (expires - self.now()).total_seconds() < CAPABILITY_MARGIN_S):
+            self.begin()
+        if self.cap is None and self.committed() is None:
+            raise CliError("api_error", "The API returned no upload address.")
+
+    # -- the upload address ---------------------------------------------------------------------------------
+    def send(self, method, suffix, headers=None, body=None, ok=(200, 201), timeout=None):
+        """A request to the capability, with renewal and retries; returns `(status, JSON)` (ok or a final refusal)."""
+        for attempt in range(PART_ATTEMPTS):
+            self.fresh()
+            if self.committed() is not None:
+                return 0, {}
+            try:
+                status, value = transfer(method, self.cap["url"] + suffix, headers, body, opener=self.opener,
+                                         timeout=timeout)
+            except CliError:
+                if attempt == PART_ATTEMPTS - 1:
+                    raise
+                self.sleep(min(30, 2 ** attempt))
+                continue
+            if status in ok:
+                return status, value
+            if status in _RENEW_STATUSES or (status == 412 and _code_of(value) == "storage_precondition_failed"):
+                self.cap = None                             # expired or refused capability: a new one, same upload
+                continue
+            if status == 429 or status >= 500:
+                self.sleep(min(30, 2 ** attempt))
+                continue
+            return status, value
+        raise CliError("unavailable", "The upload address kept failing; run the same command again to resume.")
+
+    def single(self):
+        timeout = max(TIMEOUT_S, 120)
+        for attempt in range(PART_ATTEMPTS):
+            self.fresh()
+            if self.committed() is not None:
+                return self.committed()
+            headers = dict(self.cap.get("headers") or {})
+            if not any(k.lower() == "content-length" for k in headers):
+                headers["Content-Length"] = str(self.size)
+            body = _Chunks(self.size, self.progress.update, path=self.path)
+            try:
+                status, value = transfer("PUT", self.cap["url"], headers, body, opener=self.opener, timeout=timeout)
+            except CliError:
+                if attempt == PART_ATTEMPTS - 1:
+                    raise
+                self.sleep(min(30, 2 ** attempt))
+                continue
+            if status in (200, 201, 204):
+                return self.commit()
+            if status == 422:
+                raise CliError("api_error", "The bytes received do not match the SHA-256 announced: was the file "
+                                            "changed while it was sent?", status=status, code=_code_of(value))
+            if status in _RENEW_STATUSES or status == 412:
+                # Expired capability, or the bytes are already there (an earlier answer was lost): try the commit.
+                try:
+                    return self.commit()
+                except CliError as exc:
+                    if exc.status not in (409, 412):
+                        raise
+                self.cap = None
+                continue
+            if status == 429 or status >= 500:
+                self.sleep(min(30, 2 ** attempt))
+                continue
+            raise CliError("api_error", "The upload was refused (%d%s)." % (
+                status, ", " + _code_of(value) if _code_of(value) else ""), status=status, code=_code_of(value))
+        raise CliError("unavailable", "The upload kept failing; run the same command again.")
+
+    def _part_size(self, n, part_size, count):
+        return part_size if n < count else self.size - part_size * (count - 1)
+
+    def multipart(self):
+        status, view = self.send("POST", "/multipart")
+        if self.committed() is not None:
+            return self.committed()
+        if status == 409 and _code_of(view) == "storage_multipart_already_completed":
+            return self.commit()
+        if status == 404:
+            raise CliError("api_error", "Files over %s need a multipart upload, which this account cannot use yet."
+                           % human_bytes(self.single_limit), status=404, code=_code_of(view) or "not_found")
+        if status not in (200, 201):
+            raise CliError("api_error", "The multipart upload could not be opened (%d%s)." % (
+                status, ", " + _code_of(view) if _code_of(view) else ""), status=status, code=_code_of(view))
+        part_size = view.get("part_size_bytes")
+        count = view.get("parts_count")
+        if not isinstance(part_size, int) or part_size < 1 or not isinstance(count, int) \
+                or count != -(-self.size // part_size) or count > PARTS_MAX:
+            raise CliError("api_error", "The multipart upload answer is not usable.")
+        have = {n for n in view.get("uploaded_parts") or [] if isinstance(n, int) and 1 <= n <= count}
+        for _ in range(3):
+            self.progress.resume_from(sum(self._part_size(n, part_size, count) for n in have))
+            for n in range(1, count + 1):
+                if n not in have:
+                    self._send_part(n, part_size, count, have)
+                    have.add(n)
+            status, value = self.send("POST", "/complete", timeout=max(TIMEOUT_S, 300))
+            if self.committed() is not None:
+                return self.committed()
+            if status in (200, 201):
+                self.progress.finish()
+                return self.commit()
+            if status == 409 and _code_of(value) == "storage_multipart_incomplete":
+                status, view = self.send("GET", "/parts")
+                have = {n for n in (view.get("uploaded_parts") or []) if isinstance(n, int)} if status == 200 else set()
+                continue
+            if status == 422:
+                raise CliError("api_error", "The assembled file does not match the SHA-256 announced: was the file "
+                                            "changed while it was sent?", status=status, code=_code_of(value))
+            raise CliError("api_error", "The parts could not be assembled (%d%s)." % (
+                status, ", " + _code_of(value) if _code_of(value) else ""), status=status, code=_code_of(value))
+        raise CliError("unavailable", "The parts could not be assembled; run the same command again to resume.")
+
+    def _send_part(self, n, part_size, count, have):
+        length = self._part_size(n, part_size, count)
+        with open(self.path, "rb") as f:
+            f.seek((n - 1) * part_size)
+            data = f.read(length)
+        if len(data) != length:
+            raise CliError("usage", "%s is shorter than when the upload started." % self.path)
+        base = sum(self._part_size(k, part_size, count) for k in have)
+        headers = {"Content-Length": str(length), "X-Galon-Checksum-Sha256": hashlib.sha256(data).hexdigest()}
+        body = _Chunks(length, lambda sent: self.progress.update(base + sent), data=data)
+        status, value = self.send("PUT", "/parts/%d" % n, headers, body, timeout=max(TIMEOUT_S, 120))
+        if self.committed() is not None or status in (200, 201):
+            return
+        if status == 422:
+            raise CliError("api_error", "Part %d does not match its SHA-256: was the file changed while it was sent?"
+                           % n, status=status, code=_code_of(value))
+        raise CliError("api_error", "Part %d was refused (%d%s)." % (
+            n, status, ", " + _code_of(value) if _code_of(value) else ""), status=status, code=_code_of(value))
+
+    def run(self, single_limit):
+        self.single_limit = single_limit
+        self.begin()
+        if self.committed() is not None:
+            return self.committed()
+        if self.size <= single_limit:
+            done = self.single()
+        else:
+            done = self.multipart()
+        self.progress.finish()
+        return done
+
+
+def _single_limit(api, size):
+    """The project's single-upload limit (GET /storage/limits), read only when it matters; the default otherwise."""
+    if size <= PART_BYTES:
+        return SINGLE_PUT_BYTES
+    try:
+        value = api.call("GET", "/storage/limits")
+    except CliError:
+        return SINGLE_PUT_BYTES
+    limit = value.get("single_upload_bytes") if isinstance(value, dict) else None
+    return limit if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else SINGLE_PUT_BYTES
 
 
 def cmd_storage(ctx):
@@ -853,22 +1211,28 @@ def cmd_storage(ctx):
             raise CliError("usage", "Deleting a file cannot be undone: add --yes.")
         value = api.call("DELETE", "/storage/objects/" + _segment(a.object))
         return value, lambda out: print("Deleted %s." % a.object, file=out)
-    # put: reserve, send the bytes to the one-time address, confirm
+    # put: reserve (SHA-256 announced), send the bytes to the capability (one PUT, or parts), confirm
+    stderr = ctx["stderr"]
+    show = not a.json and not a.no_progress and hasattr(stderr, "isatty") and stderr.isatty()
     try:
-        checksum, size = _sha256_file(a.file)
-        with open(a.file, "rb") as f:
-            data = f.read()
+        size_now = os.path.getsize(a.file)
+        checksum, size = _sha256_file(a.file, Progress(stderr if show and size_now > PART_BYTES else None,
+                                                       size_now, "Hashing  "))
     except OSError as exc:
         raise CliError("usage", "Cannot read %s (%s)." % (a.file, type(exc).__name__)) from None
     key = a.key or os.path.basename(a.file)
     empreinte = hashlib.sha256(("%s\n%s\n%s" % (a.bucket, key, checksum)).encode("utf-8")).hexdigest()
     idem = a.idempotency_key or "put-" + empreinte[:40]          # the same file to the same place: the same key
-    begun = api.call("POST", "/storage/buckets/%s/uploads" % _segment(a.bucket),
-                     body={"key": key, "size_bytes": size, "checksum": checksum}, idempotency_key=idem)
-    committed = begun.get("commit")
-    if committed is None:
-        upload_bytes(begun.get("capability") or {}, data, opener=ctx["upload_opener"])
-        committed = api.call("POST", "/storage/uploads/%s/commit" % _segment((begun.get("upload") or {}).get("id")))
+    upload = LargeUpload(ctx, api, a.bucket, a.file, key, size, checksum, idem,
+                         Progress(stderr if show else None, size, "Uploading"))
+    try:
+        committed = upload.run(_single_limit(api, size))
+    except KeyboardInterrupt:
+        print("\nInterrupted. Run the same command again to resume: the parts already received are kept.",
+              file=stderr)
+        raise
+    except OSError as exc:
+        raise CliError("usage", "Cannot read %s (%s)." % (a.file, type(exc).__name__)) from None
     obj = committed.get("object") or {}
     return committed, lambda out: pairs([("Uploaded", obj.get("id")), ("Key", obj.get("key") or key),
                                          ("Size", obj.get("size_bytes") or size), ("Checksum", checksum)], out)
@@ -971,11 +1335,14 @@ def parser():
     ob.add_argument("--cursor")
     sg.add_parser("info", help="a file's metadata").add_argument("object")
     sg.add_parser("usage")
-    pt = sg.add_parser("put", help="upload a file")
+    pt = sg.add_parser("put", help="upload a file (up to 5 GiB; large files go in parts, and the same command run "
+                                   "again resumes an interrupted upload)")
     pt.add_argument("bucket")
     pt.add_argument("file")
     pt.add_argument("--key", help="path in the bucket (default: the file name)")
-    pt.add_argument("--idempotency-key")
+    pt.add_argument("--idempotency-key", help="default: derived from the bucket, the key and the file's SHA-256, so "
+                                              "running the same command again resumes the same upload")
+    pt.add_argument("--no-progress", action="store_true", help="no progress bar (it is shown only on a terminal)")
     rm = sg.add_parser("rm", help="delete a file")
     rm.add_argument("object")
     rm.add_argument("--yes", action="store_true")

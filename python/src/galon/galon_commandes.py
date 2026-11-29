@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import re
 import stat
 import sys
@@ -45,11 +46,26 @@ MAX_TEMPLATE_BYTES = 25 * 1024 * 1024
 MAX_TEMPLATE_FILES = 512
 MAX_TEMPLATE_FILE_BYTES = 5 * 1024 * 1024
 PYPI_JSON = "https://pypi.org/pypi/galon/json"
-#: The install channels that are PUBLISHED (only these are shown by `galon upgrade`). Homebrew and winget are
-#: added here the day they are published, never before.
+#: `galon upgrade` asks the registry of the channel that installed THIS galon, and only that one: a version is never
+#: announced before it can be installed the way this copy was installed.
+NPM_LATEST = "https://registry.npmjs.org/@galon-ai/cli/latest"
+BREW_FORMULA = "https://raw.githubusercontent.com/Galon-AI/homebrew-tap/main/Formula/galon.rb"
+GITHUB_LATEST = "https://api.github.com/repos/Galon-AI/galon-cli/releases/latest"
+RELEASES_PAGE = "https://github.com/Galon-AI/galon-cli/releases/latest"
 PIP_CHANNEL = "pip install --upgrade galon"
 NPM_CHANNEL = "npm install -g @galon-ai/cli"
-PUBLISHED_CHANNELS = (PIP_CHANNEL, NPM_CHANNEL)
+BREW_CHANNEL = "brew upgrade galon-ai/tap/galon"
+BINARY_CHANNEL = "download it from " + RELEASES_PAGE
+#: channel -> (where its latest version is read, the command that installs it)
+CHANNELS = {
+    "pip": ("PyPI", PIP_CHANNEL),
+    "npm": ("npm", NPM_CHANNEL),
+    "brew": ("Homebrew tap Galon-AI/tap", BREW_CHANNEL),
+    "binary": ("the Galon CLI releases", BINARY_CHANNEL),
+}
+#: The install channels that are PUBLISHED. winget is added the day it is published, never before (a winget copy
+#: is a standalone binary: it is told about the releases page).
+PUBLISHED_CHANNELS = (PIP_CHANNEL, NPM_CHANNEL, BREW_CHANNEL)
 LINK_DIR = ".galon"
 LINK_FILE = "project.json"
 SHELLS = ("bash", "zsh", "fish", "powershell")
@@ -218,7 +234,10 @@ def add_commands(main_parser, top, G):
     sh = top.add_parser("ssh", help="connect to a Compute machine with the SSH command the API gives")
     sh.add_argument("instance", help="machine id (galon compute list-compute-instances)")
     sh.add_argument("--print", action="store_true", help="print the ssh command instead of running it")
-    top.add_parser("upgrade", help="is a newer galon published? prints the command to install it")
+    ug = top.add_parser("upgrade", help="is a newer galon published where this one was installed from? prints the "
+                                        "command to install it")
+    ug.add_argument("--channel", choices=sorted(CHANNELS),
+                    help="ask this channel instead of the one detected (pip, npm, brew, binary)")
     co = top.add_parser("completion", help="shell completion script (bash, zsh, fish, PowerShell)")
     co.add_argument("shell", choices=SHELLS)
     mc = top.add_parser("mcp", help="connect your AI assistant to Galon (Claude, ChatGPT, Cursor, VS Code)")
@@ -911,43 +930,119 @@ def _version_tuple(text):
     return tuple(int(x) for x in re.findall(r"\d+", str(text))[:3])
 
 
+def _path_parts(executable):
+    path = executable or sys.executable or ""
+    try:
+        path = os.path.realpath(path) if executable is None else path
+    except (OSError, ValueError):
+        pass
+    return os.path.normcase(path).replace("\\", "/").split("/")
+
+
 def _installed_by_npm(executable=None, frozen=None):
     """True for the standalone binary that npm installed (.../node_modules/@galon-ai/cli-<target>/bin/galon)."""
     if frozen is None:
         frozen = bool(getattr(sys, "frozen", False))
     if not frozen:
         return False
-    parts = os.path.normcase(executable or sys.executable or "").replace("\\", "/").split("/")
+    parts = _path_parts(executable)
     return any(parts[i] == "node_modules" and parts[i + 1] == "@galon-ai" and parts[i + 2].startswith("cli-")
                for i in range(len(parts) - 2))
 
 
-def upgrade_channels(executable=None, frozen=None):
-    """npm only when npm installed this binary; otherwise every published channel."""
+def _installed_by_brew(executable=None, frozen=None):
+    """True for the standalone binary that Homebrew installed (<prefix>/Cellar/galon/<version>/bin/galon)."""
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if not frozen:
+        return False
+    parts = [p.lower() for p in _path_parts(executable)]
+    return any(parts[i] == "cellar" and parts[i + 1] == "galon" for i in range(len(parts) - 1))
+
+
+def install_channel(executable=None, frozen=None):
+    """PURE given its arguments: `pip` (the Python package), `npm`, `brew`, or `binary` (any other standalone binary:
+    a GitHub release archive, winget)."""
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if not frozen:
+        return "pip"
     if _installed_by_npm(executable, frozen):
-        return [NPM_CHANNEL]
-    return list(PUBLISHED_CHANNELS)
+        return "npm"
+    if _installed_by_brew(executable, frozen):
+        return "brew"
+    return "binary"
+
+
+def upgrade_channels(executable=None, frozen=None):
+    """The one command that upgrades THIS copy, by the channel that installed it."""
+    return [CHANNELS[install_channel(executable, frozen)][1]]
+
+
+def _binary_target():
+    """`linux-x64`, `darwin-arm64`, `win32-x64`... the release archive of this machine, or None."""
+    system = {"linux": "linux", "darwin": "darwin", "win32": "win32"}.get(sys.platform)
+    machine = platform.machine().lower()
+    cpu = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine)
+    return "%s-%s" % (system, cpu) if system and cpu else None
+
+
+_SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def _released(value):
+    """A plain X.Y.Z (never a pre-release such as 0.0.0-stage), or None."""
+    value = str(value or "").strip()
+    if value.startswith("v"):
+        value = value[1:]
+    return value if _SEMVER.fullmatch(value) else None
+
+
+def latest_of(channel, fetch, target=None):
+    """PURE given `fetch(url, maximum, label) -> bytes`: the latest version that THIS channel can install, or None
+    when the channel publishes none. Never a version of another channel."""
+    if channel == "pip":
+        info = json.loads(fetch(PYPI_JSON, 4 * 1024 * 1024, "package index (PyPI)").decode("utf-8"))["info"]
+        return _released(info["version"])
+    if channel == "npm":
+        return _released(json.loads(fetch(NPM_LATEST, 1024 * 1024, "npm registry").decode("utf-8"))["version"])
+    if channel == "brew":
+        text = fetch(BREW_FORMULA, 256 * 1024, "Homebrew tap").decode("utf-8")
+        found = re.search(r'^\s*version\s+"([^"]+)"\s*$', text, re.M)
+        return _released(found.group(1)) if found else None
+    release = json.loads(fetch(GITHUB_LATEST, 1024 * 1024, "releases page").decode("utf-8"))
+    if release.get("draft") or release.get("prerelease"):
+        return None
+    version = _released(release.get("tag_name"))
+    if version and target:
+        wanted = "galon-%s-%s.%s" % (version, target, "zip" if target.startswith("win32") else "tar.gz")
+        if wanted not in {str(a.get("name")) for a in release.get("assets") or [] if isinstance(a, dict)}:
+            return None                                    # the release exists, but not yet the archive of this machine
+    return version
 
 
 def cmd_upgrade(ctx):
     G = ctx["G"]
-    data = _download(ctx, PYPI_JSON, 4 * 1024 * 1024, "package index")
+    args = ctx["args"]
+    channel = getattr(args, "channel", None) or install_channel()
+    source, command = CHANNELS[channel]
     try:
-        latest = json.loads(data.decode("utf-8"))["info"]["version"]
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-        raise G.CliError("unavailable", "The package index answered without a version.") from None
-    newer = _version_tuple(latest) > _version_tuple(G.VERSION)
-    commands = upgrade_channels()
-    view = {"current": G.VERSION, "latest": latest, "up_to_date": not newer, "commands": commands}
+        latest = latest_of(channel, lambda url, maximum, label: _download(ctx, url, maximum, label),
+                           _binary_target() if channel == "binary" else None)
+    except (ValueError, KeyError, TypeError, AttributeError, UnicodeDecodeError):
+        raise G.CliError("unavailable", "The %s answered without a version." % source) from None
+    newer = latest is not None and _version_tuple(latest) > _version_tuple(G.VERSION)
+    commands = [command]
+    view = {"current": G.VERSION, "latest": latest, "up_to_date": not newer, "channel": channel, "source": source,
+            "commands": commands}
 
     def human(out):
         if newer:
-            print("galon %s is available (you have %s). Upgrade with the tool that installed it:" % (
-                latest, G.VERSION), file=out)
+            print("galon %s is available on %s (you have %s). Upgrade with:" % (latest, source, G.VERSION), file=out)
             for c in commands:
                 print("  " + c, file=out)
         else:
-            print("galon %s is up to date." % G.VERSION, file=out)
+            print("galon %s is up to date (%s)." % (G.VERSION, source), file=out)
     return view, human
 
 

@@ -55,8 +55,18 @@ python3 -m venv /tmp/pyi && /tmp/pyi/bin/pip install "pyinstaller==6.11.1"
      `distribution-files`).
   5. `github-release` (publish only): archives, `.sha256` files and `SHA256SUMS` attached to the release.
   6. `npm-publish` (publish only): platform packages first, then `@galon-ai/cli`, by npm trusted publishing (OIDC,
-     npm 11.5.1 or later, environment `npm`, no token); npm adds provenance automatically. A version that is already
-     published is skipped, so the job can be re-run.
+     environment `npm`, no token), with Node 22.23.4 and npm 11.21.2 pinned (trusted publishing needs Node 22.14.0
+     and npm 11.5.1 or later). The job refuses to run if any npm token is set. `--provenance`: then the job checks
+     that each of the 6 packages of this version has a SLSA provenance attestation on the registry. A version that
+     is already published is skipped, so the job can be re-run.
+  7. `registry-npm` (publish only, 5 runners): `packaging/registry_npm_check.js` installs `@galon-ai/cli@<version>`
+     from the public registry with no Python on `PATH` (`npm install -g`, the `galon` shim, `npx`), checks
+     `galon upgrade` (channel npm) and `npm audit signatures`.
+  8. `registry-pip` (publish only, 5 runners): waits for the version on PyPI (published by `publish.yml` on the same
+     tag), then `pip install galon==<version>` in a fresh virtual environment, and `galon upgrade` (channel pip).
+
+  A failure in 7 or 8 fails the release run: the version is published but does not install somewhere. The fix is a
+  new patch version (an npm or PyPI version cannot be replaced); meanwhile `npm dist-tag` can point `latest` back.
 
 ## npm
 
@@ -64,6 +74,17 @@ python3 -m venv /tmp/pyi && /tmp/pyi/bin/pip install "pyinstaller==6.11.1"
 the platform package that npm installed through `optionalDependencies` (`npm/platform/package.json`, fields `os` and
 `cpu`). This is the pattern esbuild uses. Nothing is downloaded at run time, and it works where install scripts are
 disabled.
+
+## `galon upgrade`
+
+It asks only the channel that installed this copy, so it never announces a version that channel cannot install yet:
+
+| Installed by | Detected from | Latest version read from |
+|---|---|---|
+| pip | not a standalone binary | `https://pypi.org/pypi/galon/json` |
+| npm | binary under `node_modules/@galon-ai/cli-<target>/` | `https://registry.npmjs.org/@galon-ai/cli/latest` |
+| Homebrew | binary under `Cellar/galon/` | `version` of `Formula/galon.rb` in `Galon-AI/homebrew-tap` |
+| anything else (archive, winget) | any other standalone binary | GitHub latest release, only if it has this machine's archive |
 
 ## Homebrew and winget
 

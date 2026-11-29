@@ -306,7 +306,7 @@ class Cli(unittest.TestCase):
 
 
 class UpgradeChannels(unittest.TestCase):
-    """`galon upgrade` names npm alone for the binary npm installed, every published channel otherwise."""
+    """`galon upgrade` names the one channel that installed this copy (more in test_upgrade_upload.py)."""
 
     def setUp(self):
         import importlib.util
@@ -321,10 +321,13 @@ class UpgradeChannels(unittest.TestCase):
             self.assertEqual(self.m.upgrade_channels(exe, True), ["npm install -g @galon-ai/cli"])
 
     def test_other_installs(self):
-        both = ["pip install --upgrade galon", "npm install -g @galon-ai/cli"]
-        self.assertEqual(self.m.upgrade_channels("/usr/bin/python3", False), both)
-        self.assertEqual(self.m.upgrade_channels("/usr/local/bin/galon", True), both)
-        self.assertEqual(self.m.upgrade_channels("/x/node_modules/@galon-ai/cli-linux-x64/bin/galon", False), both)
+        pip = ["pip install --upgrade galon"]
+        self.assertEqual(self.m.upgrade_channels("/usr/bin/python3", False), pip)
+        self.assertEqual(self.m.upgrade_channels("/x/node_modules/@galon-ai/cli-linux-x64/bin/galon", False), pip)
+        self.assertEqual(self.m.upgrade_channels("/opt/homebrew/Cellar/galon/1.0.3/bin/galon", True),
+                         ["brew upgrade galon-ai/tap/galon"])
+        self.assertEqual(self.m.upgrade_channels("/usr/local/bin/galon", True),
+                         ["download it from https://github.com/Galon-AI/galon-cli/releases/latest"])
 
 
 if __name__ == "__main__":

@@ -69,6 +69,9 @@ def main():
     assert rc == 0 and out == "galon " + a.version, (rc, out)
     rc, _ = run(node, launcher, ["status"], env)
     assert rc == 3, rc
+    # `galon upgrade` of the binary npm installed asks the npm registry, and only it (network: the public registry).
+    rc, out = run(node, launcher, ["--json", "upgrade"], env)
+    assert rc == 0 and '"channel": "npm"' in out and '"source": "npm"' in out, (rc, out)
 
     shutil.rmtree(platform_dir)
     rc, _ = run(node, launcher, ["--version"], env)

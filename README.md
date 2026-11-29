@@ -16,7 +16,7 @@ Signing in from a server or over SSH? `galon login --no-browser` prints the link
 |---|---|---|
 | PyPI (Python 3.9+) | `pip install galon` | available |
 | npm (standalone binary, no Python needed) | `npm install -g @galon-ai/cli` | available |
-| Homebrew (macOS, Linux) | `brew install galon-ai/tap/galon` | coming soon |
+| Homebrew (macOS, Linux) | `brew install galon-ai/tap/galon` | available |
 | winget (Windows) | `winget install GalonAI.Galon` | coming soon |
 
 Standalone binaries are built for Linux (x64, arm64), macOS (Apple silicon, Intel) and Windows (x64). Each archive on
@@ -35,9 +35,18 @@ galon deploy list                    # recent preview deploys
 galon deploy logs djy_... --follow   # build log
 galon promote djy_... --yes          # a verified preview becomes production (live project)
 galon rollback --yes                 # production goes back to the previous release
+galon storage put bkt_... ./video.mp4   # up to 5 GiB, with a progress bar; run it again to resume
+galon upgrade                        # is a newer galon available where this one was installed from?
 galon --json deploy list             # raw JSON, for scripts
 galon logout
 ```
+
+`galon storage put` sends a file of up to 256 MiB in one request, and a larger one (up to 5 GiB) in 64 MiB parts.
+The SHA-256 of the whole file is announced before any byte is sent and checked by Galon at the end. If the upload is
+interrupted, run the same command again: the parts already received are kept and only the missing ones are sent.
+
+`galon upgrade` asks only the channel that installed this copy (PyPI, npm, the Homebrew tap, or GitHub releases for a
+downloaded binary), so it never announces a version you cannot install yet.
 
 On a server or in CI, use a key instead of the browser: `export GALON_API_KEY=gln_test_...` then `galon login --with-key` (the key is read from the environment or typed, never echoed, stored with mode 0600).
 
