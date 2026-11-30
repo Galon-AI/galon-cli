@@ -41,6 +41,33 @@ galon --json deploy list             # raw JSON, for scripts
 galon logout
 ```
 
+## Every Galon service, from the terminal
+
+The CLI covers the whole Galon API, not only deploys. Each service has its own command group, with one subcommand per
+API action: `compute`, `backend` (alias `databases`), `functions`, `mail`, `mail-pro`, `geo`, `search`, `ai`,
+`platform`, plus `deploy`, `domains` and `storage`.
+
+```bash
+galon actions                            # every API action, with its command
+galon actions --service compute          # only one service
+galon compute --help                     # the commands of a service
+galon compute list-compute-flavors       # machine sizes
+galon compute quote-compute-instance ... # price a machine before creating it
+galon compute create-compute-instance ...
+galon compute list-compute-instances
+galon ssh vm_...                         # open SSH on a machine (the command the API gives)
+galon backend --help                     # hosted PostgreSQL databases
+galon functions --help                   # serverless functions
+galon call list_buckets                  # run any action by its name (alias: galon api)
+```
+
+`galon call <action>` runs the same actions an AI assistant runs through MCP, with the same permissions and the same
+approvals: a paid, destructive, public or production action asks a person to approve it.
+
+`galon link` writes `.galon/project.json` in the current folder: the folder is tied to the signed-in project, so a
+person or an AI working in that folder always acts on the right project. `galon whoami` shows the project and
+environment in use.
+
 `galon storage put` sends a file of up to 256 MiB in one request, and a larger one (up to 5 GiB) in 64 MiB parts.
 The SHA-256 of the whole file is announced before any byte is sent and checked by Galon at the end. If the upload is
 interrupted, run the same command again: the parts already received are kept and only the missing ones are sent.
